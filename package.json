@@ -2,7 +2,7 @@
   "name": "matrix-debug-viewer",
   "displayName": "Matrix Visualizer",
   "description": "Visualize NumPy ndarrays, PyTorch tensors, and SciPy sparse matrices as interactive heatmaps during Python debugging (1D/2D/3D+ slicing, Matplotlib colormaps, live cell editing, drag-select stats).",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "ZhangPH",
   "license": "MIT",
   "icon": "icon.png",
@@ -42,11 +42,11 @@
     "commands": [
       {
         "command": "matrixDebugViewer.inspectVariable",
-        "title": "Matrix Visualizer"
+        "title": "Matrix Show"
       },
       {
         "command": "matrixDebugViewer.inspectSelection",
-        "title": "Matrix Visualizer: Visualize Selection"
+        "title": "Matrix Show: Visualize Selection"
       }
     ],
     "menus": {

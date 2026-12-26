@@ -19,7 +19,7 @@ Visualize **NumPy `ndarray`**, **PyTorch `Tensor`**, and **SciPy sparse matrices
 ## Usage
 
 1. Set a breakpoint in Python and start debugging (`debugpy`).
-2. Right-click any array/tensor in **Variables → Locals** and select **Matrix Visualizer** (or select an expression in the editor and press `Ctrl+Shift+M`).
+2. Right-click any array/tensor in **Variables → Locals** and select **Matrix Show** (or select an expression in the editor and press `Ctrl+Shift+M`).
 3. Use the top **tab bar** (`+ Add`) to monitor multiple variables side by side while stepping (`F10` / `F11`).
 4. Left-click drag any region to see its live statistics (`min / max / mean / std / sum`), or **double-click** any cell to modify its value in memory.
 
