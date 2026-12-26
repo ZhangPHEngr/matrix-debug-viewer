@@ -191,6 +191,8 @@ class MatrixPanelManager {
         }
       } else if (msg.type === 'removeTab') {
         this.removeTab(msg.expr);
+      } else if (msg.type === 'reorderTabs') {
+        this.reorderTabs(msg.order);
       } else if (msg.type === 'addTabPrompt') {
         const input = await vscode.window.showInputBox({
           prompt: '输入要加入选项卡跟踪的变量或表达式（如 X、P、K、H[:10,:10]）'
@@ -252,6 +254,26 @@ class MatrixPanelManager {
     if (this.activeExpr === expr) {
       this.activeExpr = this.tabOrder.length > 0 ? this.tabOrder[this.tabOrder.length - 1] : null;
     }
+    this.postState();
+  }
+
+  reorderTabs(order) {
+    if (!Array.isArray(order) || order.length === 0) return;
+    const seen = new Set();
+    const nextOrder = [];
+    for (const expr of order) {
+      if (this.tabs.has(expr) && !seen.has(expr)) {
+        seen.add(expr);
+        nextOrder.push(expr);
+      }
+    }
+    for (const expr of this.tabOrder) {
+      if (!seen.has(expr)) {
+        seen.add(expr);
+        nextOrder.push(expr);
+      }
+    }
+    this.tabOrder = nextOrder;
     this.postState();
   }
 

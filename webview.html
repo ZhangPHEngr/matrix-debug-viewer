@@ -45,12 +45,24 @@
     border: 1px solid var(--border);
     border-bottom: none;
     border-radius: 5px 5px 0 0;
-    cursor: pointer;
+    cursor: grab;
     font-family: var(--vscode-editor-font-family, monospace);
     font-size: 12px;
     color: var(--muted);
     white-space: nowrap;
     user-select: none;
+  }
+  .tab-item:active {
+    cursor: grabbing;
+  }
+  .tab-item.dragging {
+    opacity: 0.45;
+  }
+  .tab-item.drag-over-left {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .tab-item.drag-over-right {
+    box-shadow: inset -2px 0 0 var(--accent);
   }
   .tab-item.active {
     background: var(--tab-active-bg);
@@ -528,14 +540,28 @@
     return { lo: mn, hi: mx, map: (v) => v };
   }
 
+  let draggedTabExpr = null;
+
+  function clearTabDragStyles(bar) {
+    bar.querySelectorAll('.tab-item').forEach((el) => {
+      el.classList.remove('dragging', 'drag-over-left', 'drag-over-right');
+    });
+  }
+
   function renderTabs(tabOrder, currentActive) {
     const bar = document.getElementById('tabBar');
     bar.innerHTML = '';
+    const orderExprs = tabOrder.map((t) => t.expr);
+
     tabOrder.forEach((t) => {
       const el = document.createElement('div');
       el.className = 'tab-item' + (t.expr === currentActive ? ' active' : '') + (t.hasError ? ' err' : '');
+      el.draggable = true;
+      el.dataset.expr = t.expr;
+      el.title = '点击切换，左右拖动调整顺序';
       const shapeTxt = t.shape ? `(${t.shape.join('×')})` : '';
-      el.innerHTML = `<span>${t.expr}</span><span class="tab-shape">${shapeTxt}</span><span class="tab-close" title="移除">×</span>`;
+      el.innerHTML = `<span>${t.expr}</span><span class="tab-shape">${shapeTxt}</span><span class="tab-close" title="移除" draggable="false">×</span>`;
+
       el.addEventListener('click', (e) => {
         if (e.target.classList.contains('tab-close')) {
           vscode.postMessage({ type: 'removeTab', expr: t.expr });
@@ -543,6 +569,66 @@
           vscode.postMessage({ type: 'selectTab', expr: t.expr });
         }
       });
+
+      el.addEventListener('dragstart', (e) => {
+        if (e.target && e.target.classList && e.target.classList.contains('tab-close')) {
+          e.preventDefault();
+          return;
+        }
+        draggedTabExpr = t.expr;
+        el.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', t.expr);
+        }
+      });
+
+      el.addEventListener('dragover', (e) => {
+        if (!draggedTabExpr || draggedTabExpr === t.expr) return;
+        e.preventDefault();
+        if (e.dataTransfer) {
+          e.dataTransfer.dropEffect = 'move';
+        }
+        const rect = el.getBoundingClientRect();
+        const insertBefore = e.clientX < rect.left + rect.width / 2;
+        el.classList.toggle('drag-over-left', insertBefore);
+        el.classList.toggle('drag-over-right', !insertBefore);
+      });
+
+      el.addEventListener('dragleave', (e) => {
+        if (!el.contains(e.relatedTarget)) {
+          el.classList.remove('drag-over-left', 'drag-over-right');
+        }
+      });
+
+      el.addEventListener('drop', (e) => {
+        if (!draggedTabExpr || draggedTabExpr === t.expr) return;
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const insertBefore = e.clientX < rect.left + rect.width / 2;
+        const fromIdx = orderExprs.indexOf(draggedTabExpr);
+        const targetIdx = orderExprs.indexOf(t.expr);
+        clearTabDragStyles(bar);
+        draggedTabExpr = null;
+        if (fromIdx === -1 || targetIdx === -1) return;
+
+        const nextOrder = orderExprs.slice();
+        const [moved] = nextOrder.splice(fromIdx, 1);
+        let insertIdx = nextOrder.indexOf(t.expr);
+        if (!insertBefore) insertIdx += 1;
+        nextOrder.splice(insertIdx, 0, moved);
+
+        const changed = nextOrder.some((expr, idx) => expr !== orderExprs[idx]);
+        if (changed) {
+          vscode.postMessage({ type: 'reorderTabs', order: nextOrder });
+        }
+      });
+
+      el.addEventListener('dragend', () => {
+        draggedTabExpr = null;
+        clearTabDragStyles(bar);
+      });
+
       bar.appendChild(el);
     });
 
