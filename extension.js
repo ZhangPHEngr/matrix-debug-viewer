@@ -12,34 +12,44 @@ const MAX_DISPLAY_DIM = 80; // 单轴最大直接渲染表格尺寸，超过会�
  * 不会污染用户调试命名空间（全部封装在立即执行的 lambda 内）。
  * 关键：把 expr 直接作为最外层 lambda 的参数传入，才能直接解析调试栈帧的 locals/globals！
  */
-function buildPythonFetchExpr(expr, options) {
+function buildPythonFetchExpr(expr, options, extra = {}) {
   const optJson = JSON.stringify({
     rowAxis: options.rowAxis ?? null,
     colAxis: options.colAxis ?? null,
     slices: options.slices ?? null,
-    maxDim: MAX_DISPLAY_DIM
+    maxDim: MAX_DISPLAY_DIM,
+    mode: extra.mode || 'full',
+    start: extra.start ?? 0,
+    end: extra.end ?? 0
   });
   const b64 = Buffer.from(optJson, 'utf8').toString('base64');
 
-  return `(lambda _val, _b64: (lambda _json, _np: (lambda _cfg: (lambda _arr, _kind: (lambda _shape, _ndim: (lambda _ra, _ca, _sl: (lambda _sub, _truncated: _json.dumps({
-    "ok": True,
-    "kind": _kind,
-    "origShape": list(_shape),
-    "ndim": _ndim,
-    "dtype": str(_arr.dtype),
-    "rowAxis": _ra,
-    "colAxis": _ca,
-    "slices": [None if isinstance(_x, slice) else int(_x) for _x in _sl],
-    "viewShape": list(_sub.shape),
-    "truncated": _truncated,
-    "min": float(_np.nanmin(_sub)) if _sub.size > 0 else 0.0,
-    "max": float(_np.nanmax(_sub)) if _sub.size > 0 else 0.0,
-    "mean": float(_np.nanmean(_sub)) if _sub.size > 0 else 0.0,
-    "std": float(_np.nanstd(_sub)) if _sub.size > 0 else 0.0,
-    "nanCount": int(_np.isnan(_sub).sum()) if _np.issubdtype(_sub.dtype, _np.floating) else 0,
-    "infCount": int(_np.isinf(_sub).sum()) if _np.issubdtype(_sub.dtype, _np.floating) else 0,
-    "data": _np.where(_np.isfinite(_sub), _sub, None).tolist()
-  }))(*(lambda _s: (
+  return `(lambda _val, _b64: (lambda _json, _np: (lambda _cfg: (lambda _arr, _kind: (lambda _shape, _ndim: (lambda _ra, _ca, _sl: (lambda _sub, _truncated: (
+    _json.dumps({
+      "ok": True,
+      "data": _np.where(_np.isfinite(_sub[int(_cfg["start"]):int(_cfg["end"])]), _sub[int(_cfg["start"]):int(_cfg["end"])], None).tolist()
+    }, separators=(",", ":"))
+    if _cfg["mode"] == "chunk" else
+    _json.dumps({
+      "ok": True,
+      "kind": _kind,
+      "origShape": list(_shape),
+      "ndim": _ndim,
+      "dtype": str(_arr.dtype),
+      "rowAxis": _ra,
+      "colAxis": _ca,
+      "slices": [None if isinstance(_x, slice) else int(_x) for _x in _sl],
+      "viewShape": list(_sub.shape),
+      "truncated": _truncated,
+      "min": float(_np.nanmin(_sub)) if _sub.size > 0 else 0.0,
+      "max": float(_np.nanmax(_sub)) if _sub.size > 0 else 0.0,
+      "mean": float(_np.nanmean(_sub)) if _sub.size > 0 else 0.0,
+      "std": float(_np.nanstd(_sub)) if _sub.size > 0 else 0.0,
+      "nanCount": int(_np.isnan(_sub).sum()) if _np.issubdtype(_sub.dtype, _np.floating) else 0,
+      "infCount": int(_np.isinf(_sub).sum()) if _np.issubdtype(_sub.dtype, _np.floating) else 0,
+      "data": None if _cfg["mode"] == "meta" else _np.where(_np.isfinite(_sub), _sub, None).tolist()
+    }, separators=(",", ":"))
+  ))(*(lambda _s: (
     (_s[:_cfg["maxDim"]], True) if (_s.ndim == 1 and _s.shape[0] > _cfg["maxDim"]) else
     (_s[:_cfg["maxDim"], :_cfg["maxDim"]], True) if (_s.ndim == 2 and (_s.shape[0] > _cfg["maxDim"] or _s.shape[1] > _cfg["maxDim"])) else
     (_s, False)
@@ -277,6 +287,36 @@ class MatrixPanelManager {
     this.postState();
   }
 
+  async evalJson(session, frameId, expr, st, extra = {}) {
+    const pyExpr = buildPythonFetchExpr(expr, st, extra);
+    const evalRes = await session.customRequest('evaluate', {
+      expression: pyExpr,
+      frameId,
+      context: 'clipboard'
+    });
+    return parseDebugpyJson(evalRes.result);
+  }
+
+  async fetchOneChunked(session, frameId, expr, st) {
+    const meta = await this.evalJson(session, frameId, expr, st, { mode: 'meta' });
+    const nRows = meta.viewShape?.[0] ?? 0;
+    const nCols = meta.ndim === 1 ? 1 : (meta.viewShape?.[1] ?? 1);
+    const maxElemsPerChunk = 400;
+    const step = Math.max(1, Math.floor(maxElemsPerChunk / Math.max(1, nCols)));
+    const data = [];
+    for (let start = 0; start < nRows; start += step) {
+      const end = Math.min(nRows, start + step);
+      const chunk = await this.evalJson(session, frameId, expr, st, {
+        mode: 'chunk',
+        start,
+        end
+      });
+      data.push(...chunk.data);
+    }
+    meta.data = data;
+    return meta;
+  }
+
   async fetchOne(expr, frameIdOverride = null) {
     const st = this.tabs.get(expr);
     if (!st) return;
@@ -289,13 +329,18 @@ class MatrixPanelManager {
 
     try {
       const frameId = frameIdOverride ?? (await getActiveFrameId(session));
-      const pyExpr = buildPythonFetchExpr(expr, st);
-      const evalRes = await session.customRequest('evaluate', {
-        expression: pyExpr,
-        frameId,
-        context: 'repl'
-      });
-      const payload = parseDebugpyJson(evalRes.result);
+      let payload;
+      try {
+        payload = await this.evalJson(session, frameId, expr, st, { mode: 'full' });
+      } catch (err) {
+        const msg = String(err?.message || err);
+        const maybeTruncated =
+          err instanceof SyntaxError ||
+          msg.includes('JSON') ||
+          msg.includes('无法解析返回值');
+        if (!maybeTruncated) throw err;
+        payload = await this.fetchOneChunked(session, frameId, expr, st);
+      }
       st.rowAxis = payload.rowAxis;
       st.colAxis = payload.colAxis;
       const nextSlices = {};
