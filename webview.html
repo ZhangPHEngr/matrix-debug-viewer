@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Matrix Debug Viewer</title>
+<style>
+  :root {
+    --bg: var(--vscode-editor-background, #1e1e1e);
+    --fg: var(--vscode-editor-foreground, #d4d4d4);
+    --panel: var(--vscode-sideBar-background, #252526);
+    --border: var(--vscode-panel-border, #3c3c3c);
+    --muted: var(--vscode-descriptionForeground, #9aa0a6);
+    --btn-bg: var(--vscode-button-background, #0e639c);
+    --btn-fg: var(--vscode-button-foreground, #ffffff);
+    --tab-active-bg: var(--vscode-tab-activeBackground, #1e1e1e);
+    --tab-inactive-bg: var(--vscode-tab-inactiveBackground, #2d2d2d);
+    --accent: var(--vscode-focusBorder, #007fd4);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0 14px 12px;
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+    font-size: 12px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .tab-bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    overflow-x: auto;
+    margin: 0 -14px 10px;
+    padding: 6px 10px 0;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .tab-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--tab-inactive-bg);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 5px 5px 0 0;
+    cursor: pointer;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .tab-item.active {
+    background: var(--tab-active-bg);
+    color: var(--fg);
+    border-top: 2px solid var(--accent);
+    font-weight: 600;
+  }
+  .tab-item.err {
+    color: #fca5a5;
+  }
+  .tab-shape {
+    font-size: 10px;
+    opacity: 0.75;
+  }
+  .tab-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    font-size: 12px;
+    opacity: 0.65;
+  }
+  .tab-close:hover {
+    opacity: 1;
+    background: rgba(239, 68, 68, 0.25);
+    color: #fca5a5;
+  }
+  .tab-add {
+    padding: 5px 10px;
+    margin-left: 4px;
+    margin-bottom: 2px;
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .tab-add:hover {
+    color: var(--fg);
+    border-color: var(--accent);
+  }
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 700;
+    font-family: var(--vscode-editor-font-family, monospace);
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .badge {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: monospace;
+    font-size: 11px;
+    color: var(--fg);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .controls label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+  }
+  select, input[type="number"], button {
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+  button.primary {
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    border: none;
+    cursor: pointer;
+    padding: 4px 10px;
+    font-weight: 600;
+  }
+  button.primary:hover { opacity: 0.9; }
+  .slice-bar {
+    display: none;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 8px 0 10px;
+    padding: 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .slice-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .colorbar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 10px;
+    font-family: monospace;
+    font-size: 11px;
+  }
+  .colorbar {
+    flex: 1;
+    max-width: 320px;
+    height: 10px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, rgb(33,102,172) 0%, rgb(247,247,247) 50%, rgb(178,24,43) 100%);
+    border: 1px solid var(--border);
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    font-family: monospace;
+  }
+  .stats strong { color: var(--fg); }
+  .sel-stats {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 8px;
+    padding: 5px 10px;
+    border-radius: 5px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    font-family: monospace;
+    font-size: 11px;
+    color: var(--fg);
+  }
+  .sel-stats button {
+    padding: 1px 6px;
+    font-size: 11px;
+    cursor: pointer;
+    margin-left: auto;
+  }
+  .matrix-wrap {
+    overflow: auto;
+    max-height: calc(100vh - 280px);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  table.matrix {
+    border-collapse: collapse;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 11px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  table.matrix th, table.matrix td {
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    padding: 3px 6px;
+    text-align: right;
+    white-space: nowrap;
+    min-width: 52px;
+  }
+  table.matrix th {
+    position: sticky;
+    background: var(--panel);
+    color: var(--muted);
+    font-weight: 600;
+    z-index: 2;
+    text-align: center;
+  }
+  table.matrix thead th { top: 0; }
+  table.matrix tbody th { left: 0; z-index: 1; }
+  table.matrix thead th.corner { left: 0; z-index: 3; }
+  table.matrix td:hover {
+    outline: 2px solid #facc15;
+    outline-offset: -2px;
+    cursor: crosshair;
+  }
+  table.matrix td.selected {
+    box-shadow: inset 0 0 0 2px #38bdf8;
+    filter: brightness(1.08);
+  }
+  table.matrix td input.cell-editor {
+    width: 72px;
+    padding: 1px 4px;
+    margin: -2px -4px;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 11px;
+    text-align: right;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #facc15;
+    border-radius: 2px;
+    outline: none;
+  }
+  .bar-chart {
+    margin-top: 12px;
+    padding: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+  .error {
+    padding: 12px;
+    border-radius: 6px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #fca5a5;
+    font-family: monospace;
+    white-space: pre-wrap;
+  }
+  .empty {
+    padding: 36px 16px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .warn {
+    color: #fbbf24;
+    font-size: 11px;
+    margin: 4px 0 8px;
+  }
+  .hover-info {
+    position: fixed;
+    bottom: 10px;
+    right: 14px;
+    padding: 4px 10px;
+    background: rgba(15, 23, 42, 0.92);
+    color: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 11px;
+    display: none;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="tab-bar" id="tabBar"></div>
+
+  <div class="header">
+    <div>
+      <div class="title" id="exprTitle">未选择变量</div>
+      <div class="badges" id="badges"></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="autoRefresh" checked /> 单步自动刷新全部
+      </label>
+      <button class="primary" id="refreshBtn">↻ 刷新全部</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <label>颜色轴:
+      <select id="cmapSel">
+        <option value="viridis" selected>viridis (默认)</option>
+        <option value="plasma">plasma</option>
+        <option value="inferno">inferno</option>
+        <option value="magma">magma</option>
+        <option value="turbo">turbo</option>
+        <option value="coolwarm">coolwarm (蓝红)</option>
+        <option value="RdBu_r">RdBu_r (深蓝红)</option>
+        <option value="gray">gray (灰度)</option>
+      </select>
+    </label>
+    <label>配色归一化:
+      <select id="normMode">
+        <option value="linear" selected>线性 (min → max)</option>
+        <option value="symmetric">零点对称 (-|max| → +|max|)</option>
+        <option value="log10">对数 log10(|x|)</option>
+      </select>
+    </label>
+    <label>数值格式:
+      <select id="numFmt">
+        <option value="auto" selected>自动</option>
+        <option value="fixed3">固定 3 位</option>
+        <option value="fixed4">固定 4 位</option>
+        <option value="sci2">科学计数</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="showValues" checked /> 显示数值</label>
+    <span style="color:var(--muted);font-size:11px;margin-left:auto;">💡 左键拖拽框选区域统计 | 双击单元格修改</span>
+  </div>
+
+  <div class="slice-bar" id="sliceBar"></div>
+  <div class="warn" id="warnMsg"></div>
+  <div class="stats" id="stats"></div>
+  <div class="sel-stats" id="selStats"></div>
+  <div class="colorbar-wrap" id="colorbarWrap" style="display:none;">
+    <span id="cMin">min</span>
+    <div class="colorbar"></div>
+    <span id="cMax">max</span>
+  </div>
+
+  <div id="content"></div>
+  <div class="hover-info" id="hoverInfo"></div>
+
+<script>
+  const vscode = acquireVsCodeApi();
+  let lastPayload = null;
+  let activeExpr = null;
+  let isDragging = false;
+  let dragStart = null;
+  let dragEnd = null;
+
+  // Matplotlib 经典颜色轴采样点
+  const COLORMAPS = {
+    viridis: [
+      [68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]
+    ],
+    plasma: [
+      [13, 8, 135], [126, 3, 168], [204, 71, 120], [248, 149, 64], [240, 249, 33]
+    ],
+    inferno: [
+      [0, 0, 4], [87, 16, 110], [188, 55, 84], [249, 142, 9], [252, 255, 164]
+    ],
+    magma: [
+      [0, 0, 4], [81, 18, 124], [183, 55, 121], [252, 137, 97], [252, 253, 191]
+    ],
+    turbo: [
+      [48, 18, 59], [62, 155, 254], [70, 248, 132], [225, 221, 55], [240, 91, 18], [122, 4, 3]
+    ],
+    coolwarm: [
+      [59, 76, 192], [141, 176, 254], [221, 221, 221], [244, 152, 122], [180, 4, 38]
+    ],
+    RdBu_r: [
+      [33, 102, 172], [146, 197, 222], [247, 247, 247], [244, 165, 130], [178, 24, 43]
+    ],
+    gray: [
+      [15, 15, 15], [128, 128, 128], [245, 245, 245]
+    ]
+  };
+
+  function sampleCmap(cmapName, t) {
+    const stops = COLORMAPS[cmapName] || COLORMAPS.viridis;
+    t = Math.max(0, Math.min(1, t));
+    const scaled = t * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(scaled));
+    const frac = scaled - idx;
+    const c0 = stops[idx];
+    const c1 = stops[idx + 1];
+    const r = Math.round(c0[0] + (c1[0] - c0[0]) * frac);
+    const g = Math.round(c0[1] + (c1[1] - c0[1]) * frac);
+    const b = Math.round(c0[2] + (c1[2] - c0[2]) * frac);
+    const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+    return {
+      bg: `rgb(${r},${g},${b})`,
+      fg: luminance > 145 ? '#111827' : '#f8fafc'
+    };
+  }
+
+  function cmapGradientCss(cmapName) {
+    const stops = COLORMAPS[cmapName] || COLORMAPS.viridis;
+    const parts = stops.map((c, i) => `rgb(${c[0]},${c[1]},${c[2]}) ${(i / (stops.length - 1)) * 100}%`);
+    return `linear-gradient(90deg, ${parts.join(', ')})`;
+  }
+
+  function clearSelection() {
+    dragStart = null;
+    dragEnd = null;
+    document.querySelectorAll('table.matrix td.selected').forEach((el) => el.classList.remove('selected'));
+    const selBar = document.getElementById('selStats');
+    selBar.style.display = 'none';
+    selBar.innerHTML = '';
+  }
+
+  function applySelectionVisualAndStats() {
+    const selBar = document.getElementById('selStats');
+    if (!lastPayload || !dragStart || !dragEnd) {
+      selBar.style.display = 'none';
+      return;
+    }
+    const r0 = Math.min(dragStart.r, dragEnd.r);
+    const r1 = Math.max(dragStart.r, dragEnd.r);
+    const c0 = Math.min(dragStart.c, dragEnd.c);
+    const c1 = Math.max(dragStart.c, dragEnd.c);
+
+    document.querySelectorAll('table.matrix td').forEach((td) => {
+      const r = Number(td.getAttribute('data-r'));
+      const c = Number(td.getAttribute('data-c'));
+      if (r >= r0 && r <= r1 && c >= c0 && c <= c1) {
+        td.classList.add('selected');
+      } else {
+        td.classList.remove('selected');
+      }
+    });
+
+    const rowsData = lastPayload.ndim === 1 ? [lastPayload.data] : lastPayload.data;
+    const vals = [];
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const v = rowsData[r]?.[c];
+        if (v !== null && v !== undefined && Number.isFinite(v)) vals.push(v);
+      }
+    }
+    if (vals.length === 0) {
+      selBar.style.display = 'none';
+      return;
+    }
+    const n = vals.length;
+    const sum = vals.reduce((a, b) => a + b, 0);
+    const mean = sum / n;
+    const variance = vals.reduce((a, b) => a + (b - mean) * (b - mean), 0) / n;
+    const std = Math.sqrt(variance);
+    const mn = Math.min(...vals);
+    const mx = Math.max(...vals);
+    const rangeLabel = lastPayload.ndim === 1 ? `[${c0}:${c1 + 1}]` : `[${r0}:${r1 + 1}, ${c0}:${c1 + 1}]`;
+
+    selBar.style.display = 'flex';
+    selBar.innerHTML = `
+      <span>📐 选区 <strong>${rangeLabel}</strong> (${r1 - r0 + 1}×${c1 - c0 + 1}, n=${n})</span>
+      <span>min: <strong>${formatVal(mn, 'auto')}</strong></span>
+      <span>max: <strong>${formatVal(mx, 'auto')}</strong></span>
+      <span>mean: <strong>${formatVal(mean, 'auto')}</strong></span>
+      <span>std: <strong>${formatVal(std, 'auto')}</strong></span>
+      <span>sum: <strong>${formatVal(sum, 'auto')}</strong></span>
+      <button id="clearSelBtn">清除</button>
+    `;
+    selBar.querySelector('#clearSelBtn').addEventListener('click', clearSelection);
+  }
+
+  function formatVal(v, fmt) {
+    if (v === null || v === undefined || Number.isNaN(v)) return 'NaN/Inf';
+    if (fmt === 'fixed3') return v.toFixed(3);
+    if (fmt === 'fixed4') return v.toFixed(4);
+    if (fmt === 'sci2') return v.toExponential(2);
+    const av = Math.abs(v);
+    if (av === 0) return '0';
+    if (av >= 1e4 || av < 1e-3) return v.toExponential(2);
+    return Number(v.toFixed(3)).toString();
+  }
+
+  function computeRange(payload, mode) {
+    let mn = payload.min;
+    let mx = payload.max;
+    if (mode === 'symmetric') {
+      const m = Math.max(Math.abs(mn), Math.abs(mx));
+      return { lo: -m, hi: m, map: (v) => v };
+    }
+    if (mode === 'log10') {
+      const flat = payload.ndim === 1 ? payload.data : payload.data.flat();
+      const vals = flat.filter((x) => x !== null).map((x) => Math.log10(Math.abs(x) + 1e-12));
+      const lo = vals.length ? Math.min(...vals) : -12;
+      const hi = vals.length ? Math.max(...vals) : 0;
+      return { lo, hi, map: (v) => Math.log10(Math.abs(v) + 1e-12) };
+    }
+    return { lo: mn, hi: mx, map: (v) => v };
+  }
+
+  function renderTabs(tabOrder, currentActive) {
+    const bar = document.getElementById('tabBar');
+    bar.innerHTML = '';
+    tabOrder.forEach((t) => {
+      const el = document.createElement('div');
+      el.className = 'tab-item' + (t.expr === currentActive ? ' active' : '') + (t.hasError ? ' err' : '');
+      const shapeTxt = t.shape ? `(${t.shape.join('×')})` : '';
+      el.innerHTML = `<span>${t.expr}</span><span class="tab-shape">${shapeTxt}</span><span class="tab-close" title="移除">×</span>`;
+      el.addEventListener('click', (e) => {
+        if (e.target.classList.contains('tab-close')) {
+          vscode.postMessage({ type: 'removeTab', expr: t.expr });
+        } else {
+          vscode.postMessage({ type: 'selectTab', expr: t.expr });
+        }
+      });
+      bar.appendChild(el);
+    });
+
+    const addBtn = document.createElement('button');
+    addBtn.className = 'tab-add';
+    addBtn.textContent = '+ 添加变量';
+    addBtn.addEventListener('click', () => {
+      vscode.postMessage({ type: 'addTabPrompt' });
+    });
+    bar.appendChild(addBtn);
+  }
+
+  function renderSliceControls(expr, payload) {
+    const bar = document.getElementById('sliceBar');
+    if (!payload || payload.ndim < 3) {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      return;
+    }
+    bar.style.display = 'flex';
+    bar.innerHTML = '';
+
+    const axisOptions = payload.origShape
+      .map((s, i) => `<option value="${i}">dim ${i} (len=${s})</option>`)
+      .join('');
+
+    const rowLabel = document.createElement('label');
+    rowLabel.innerHTML = `行维度: <select id="rowAxisSel">${axisOptions}</select>`;
+    const colLabel = document.createElement('label');
+    colLabel.innerHTML = `列维度: <select id="colAxisSel">${axisOptions}</select>`;
+    bar.appendChild(rowLabel);
+    bar.appendChild(colLabel);
+
+    const rowSel = rowLabel.querySelector('select');
+    const colSel = colLabel.querySelector('select');
+    rowSel.value = String(payload.rowAxis);
+    colSel.value = String(payload.colAxis);
+
+    const emitChange = (nextRow, nextCol, nextSlices) => {
+      if (nextRow === nextCol) {
+        nextCol = (nextRow + 1) % payload.ndim;
+      }
+      vscode.postMessage({
+        type: 'changeSlice',
+        expr,
+        rowAxis: nextRow,
+        colAxis: nextCol,
+        slices: nextSlices
+      });
+    };
+
+    const currentSlices = {};
+    payload.origShape.forEach((_, i) => {
+      if (i !== payload.rowAxis && i !== payload.colAxis) {
+        currentSlices[String(i)] = typeof payload.slices[i] === 'number' ? payload.slices[i] : 0;
+      }
+    });
+
+    rowSel.addEventListener('change', () => emitChange(Number(rowSel.value), Number(colSel.value), {}));
+    colSel.addEventListener('change', () => emitChange(Number(rowSel.value), Number(colSel.value), {}));
+
+    payload.origShape.forEach((len, dim) => {
+      if (dim === payload.rowAxis || dim === payload.colAxis) return;
+      const item = document.createElement('div');
+      item.className = 'slice-item';
+      const val = currentSlices[String(dim)] ?? 0;
+      item.innerHTML = `
+        <span>dim ${dim} 索引:</span>
+        <input type="range" min="0" max="${Math.max(0, len - 1)}" value="${val}" style="width:90px;" />
+        <input type="number" min="0" max="${Math.max(0, len - 1)}" value="${val}" style="width:52px;" />
+        <span style="color:var(--muted);">/ ${len - 1}</span>
+      `;
+      const rangeEl = item.querySelector('input[type="range"]');
+      const numEl = item.querySelector('input[type="number"]');
+      const onIdx = (v) => {
+        const clamped = Math.max(0, Math.min(len - 1, Number(v) || 0));
+        rangeEl.value = clamped;
+        numEl.value = clamped;
+        currentSlices[String(dim)] = clamped;
+        emitChange(payload.rowAxis, payload.colAxis, { ...currentSlices });
+      };
+      rangeEl.addEventListener('change', () => onIdx(rangeEl.value));
+      numEl.addEventListener('change', () => onIdx(numEl.value));
+      bar.appendChild(item);
+    });
+  }
+
+  function renderMatrix(payload) {
+    const cmapName = document.getElementById('cmapSel').value;
+    const normMode = document.getElementById('normMode').value;
+    const fmt = document.getElementById('numFmt').value;
+    const showVals = document.getElementById('showValues').checked;
+
+    const { lo, hi, map } = computeRange(payload, normMode);
+    const span = hi - lo;
+
+    document.getElementById('colorbarWrap').style.display = 'flex';
+    document.querySelector('.colorbar').style.background = cmapGradientCss(cmapName);
+    document.getElementById('cMin').textContent = (normMode === 'log10' ? 'log ' : '') + formatVal(lo, 'auto');
+    document.getElementById('cMax').textContent = (normMode === 'log10' ? 'log ' : '') + formatVal(hi, 'auto');
+
+    document.getElementById('stats').innerHTML = `
+      <span>全局</span>
+      <span>min: <strong>${formatVal(payload.min, 'auto')}</strong></span>
+      <span>max: <strong>${formatVal(payload.max, 'auto')}</strong></span>
+      <span>mean: <strong>${formatVal(payload.mean, 'auto')}</strong></span>
+      <span>std: <strong>${formatVal(payload.std, 'auto')}</strong></span>
+      ${payload.nanCount ? `<span style="color:#f87171;">NaN: ${payload.nanCount}</span>` : ''}
+      ${payload.infCount ? `<span style="color:#fbbf24;">Inf: ${payload.infCount}</span>` : ''}
+    `;
+
+    const warn = document.getElementById('warnMsg');
+    warn.textContent = payload.truncated
+      ? `⚠️ 矩阵较大，当前仅渲染前 ${payload.viewShape.join('×')}（原始形状 ${payload.origShape.join('×')}），可通过表达式切片查看其他区域。`
+      : '';
+
+    const rowsData = payload.ndim === 1 ? [payload.data] : payload.data;
+    const nRows = rowsData.length;
+    const nCols = rowsData[0]?.length ?? 0;
+
+    let html = '<div class="matrix-wrap"><table class="matrix"><thead><tr><th class="corner">r\\c</th>';
+    for (let c = 0; c < nCols; c++) {
+      html += `<th>${c}</th>`;
+    }
+    html += '</tr></thead><tbody>';
+
+    for (let r = 0; r < nRows; r++) {
+      html += `<tr><th>${r}</th>`;
+      for (let c = 0; c < nCols; c++) {
+        const v = rowsData[r][c];
+        if (v === null || v === undefined) {
+          html += `<td style="background:#374151;color:#fca5a5;" data-r="${r}" data-c="${c}" data-v="NaN/Inf">${showVals ? 'NaN' : ''}</td>`;
+        } else {
+          const t = span > 1e-15 ? (map(v) - lo) / span : 0.5;
+          const color = sampleCmap(cmapName, t);
+          const text = showVals ? formatVal(v, fmt) : '';
+          html += `<td style="background:${color.bg};color:${color.fg};" data-r="${r}" data-c="${c}" data-v="${v}">${text}</td>`;
+        }
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+
+    if (payload.ndim === 1 && nCols > 0) {
+      const barW = Math.max(12, Math.min(34, Math.floor(680 / nCols)));
+      const svgW = Math.max(320, nCols * (barW + 4) + 20);
+      const svgH = 120;
+      const midY = svgH / 2;
+      const absMax = Math.max(1e-9, Math.abs(payload.min), Math.abs(payload.max));
+      let bars = `<line x1="0" y1="${midY}" x2="${svgW}" y2="${midY}" stroke="rgba(148,163,184,0.6)" stroke-width="1"/>`;
+      rowsData[0].forEach((v, i) => {
+        if (v === null || v === undefined) return;
+        const h = (Math.abs(v) / absMax) * (midY - 12);
+        const y = v >= 0 ? midY - h : midY;
+        const t = span > 1e-15 ? (map(v) - lo) / span : 0.5;
+        const col = sampleCmap(cmapName, t).bg;
+        bars += `<rect x="${10 + i * (barW + 4)}" y="${y}" width="${barW}" height="${Math.max(1, h)}" fill="${col}"><title>[${i}] = ${v}</title></rect>`;
+      });
+      html += `<div class="bar-chart"><div style="color:var(--muted);margin-bottom:4px;">1D 数值分布柱状图（悬停查看精确值）</div><svg width="${svgW}" height="${svgH}">${bars}</svg></div>`;
+    }
+
+    const content = document.getElementById('content');
+    content.innerHTML = html;
+
+    const hoverEl = document.getElementById('hoverInfo');
+    content.querySelectorAll('td').forEach((td) => {
+      td.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || td.querySelector('input')) return;
+        isDragging = true;
+        const r = Number(td.getAttribute('data-r'));
+        const c = Number(td.getAttribute('data-c'));
+        dragStart = { r, c };
+        dragEnd = { r, c };
+        applySelectionVisualAndStats();
+      });
+      td.addEventListener('mouseenter', () => {
+        const r = Number(td.getAttribute('data-r'));
+        const c = Number(td.getAttribute('data-c'));
+        const v = td.getAttribute('data-v');
+        if (isDragging) {
+          dragEnd = { r, c };
+          applySelectionVisualAndStats();
+        }
+        hoverEl.textContent = (payload.ndim === 1 ? `[${c}] = ${v}` : `[${r}, ${c}] = ${v}`) + '  (拖拽框选 | 双击修改)';
+        hoverEl.style.display = 'block';
+      });
+      td.addEventListener('mouseleave', () => {
+        hoverEl.style.display = 'none';
+      });
+      td.addEventListener('dblclick', () => {
+        isDragging = false;
+        if (td.querySelector('input')) return;
+        const r = Number(td.getAttribute('data-r'));
+        const c = Number(td.getAttribute('data-c'));
+        const oldVal = td.getAttribute('data-v');
+        const oldHtml = td.innerHTML;
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'cell-editor';
+        input.value = oldVal === 'NaN/Inf' ? '0' : oldVal;
+        td.innerHTML = '';
+        td.appendChild(input);
+        input.focus();
+        input.select();
+
+        let done = false;
+        const finish = (commit) => {
+          if (done) return;
+          done = true;
+          const nextStr = input.value.trim();
+          if (!commit || nextStr === '' || nextStr === oldVal) {
+            td.innerHTML = oldHtml;
+            return;
+          }
+          const nextNum = Number(nextStr);
+          if (!Number.isFinite(nextNum)) {
+            td.innerHTML = oldHtml;
+            return;
+          }
+          vscode.postMessage({
+            type: 'editCell',
+            expr: activeExpr,
+            r,
+            c,
+            value: nextNum
+          });
+        };
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            finish(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            finish(false);
+          }
+        });
+        input.addEventListener('blur', () => finish(true));
+      });
+    });
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', () => {
+    vscode.postMessage({ type: 'refresh' });
+  });
+  document.getElementById('autoRefresh').addEventListener('change', (e) => {
+    vscode.postMessage({ type: 'setAutoRefresh', value: e.target.checked });
+  });
+  ['cmapSel', 'normMode', 'numFmt', 'showValues'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', () => {
+      if (lastPayload) {
+        renderMatrix(lastPayload);
+        applySelectionVisualAndStats();
+      }
+    });
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (isDragging) {
+      isDragging = false;
+      applySelectionVisualAndStats();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.querySelector('input.cell-editor')) {
+      clearSelection();
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (msg.type !== 'state') return;
+
+    renderTabs(msg.tabOrder || [], msg.activeExpr);
+    activeExpr = msg.activeExpr;
+    document.getElementById('autoRefresh').checked = Boolean(msg.autoRefresh);
+
+    if (!msg.activeExpr) {
+      lastPayload = null;
+      document.getElementById('exprTitle').textContent = '未选择变量';
+      document.getElementById('badges').innerHTML = '';
+      document.getElementById('stats').innerHTML = '';
+      document.getElementById('warnMsg').textContent = '';
+      document.getElementById('sliceBar').style.display = 'none';
+      document.getElementById('colorbarWrap').style.display = 'none';
+      document.getElementById('content').innerHTML = '<div class="empty">点击上方 <strong>+ 添加变量</strong>，或在 Debug 变量面板中右键任意数组/张量加入跟踪。</div>';
+      return;
+    }
+
+    document.getElementById('exprTitle').textContent = msg.activeExpr;
+
+    if (msg.error) {
+      lastPayload = null;
+      document.getElementById('badges').innerHTML = '';
+      document.getElementById('stats').innerHTML = '';
+      document.getElementById('warnMsg').textContent = '';
+      document.getElementById('sliceBar').style.display = 'none';
+      document.getElementById('colorbarWrap').style.display = 'none';
+      document.getElementById('content').innerHTML = `<div class="error">${msg.error}</div>`;
+      return;
+    }
+
+    if (msg.payload) {
+      lastPayload = msg.payload;
+      document.getElementById('badges').innerHTML = `
+        <span class="badge">${msg.payload.kind}</span>
+        <span class="badge">shape: (${msg.payload.origShape.join(', ')})</span>
+        <span class="badge">dtype: ${msg.payload.dtype}</span>
+      `;
+      renderSliceControls(msg.activeExpr, msg.payload);
+      renderMatrix(msg.payload);
+    }
+  });
+</script>
+</body>
+</html>

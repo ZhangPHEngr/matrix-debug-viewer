@@ -1,0 +1,76 @@
+{
+  "name": "matrix-debug-viewer",
+  "displayName": "Matrix Visualizer",
+  "description": "Visualize NumPy ndarrays, PyTorch tensors, and SciPy sparse matrices as interactive heatmaps during Python debugging (1D/2D/3D+ slicing, Matplotlib colormaps, live cell editing, drag-select stats).",
+  "version": "0.1.0",
+  "publisher": "ZhangPH",
+  "license": "MIT",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ZhangPHEngr/matrix-debug-viewer.git"
+  },
+  "homepage": "https://github.com/ZhangPHEngr/matrix-debug-viewer#readme",
+  "bugs": {
+    "url": "https://github.com/ZhangPHEngr/matrix-debug-viewer/issues"
+  },
+  "keywords": [
+    "numpy",
+    "pytorch",
+    "tensor",
+    "matrix",
+    "heatmap",
+    "debug",
+    "python",
+    "slam",
+    "visualization"
+  ],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Visualization"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onDebug",
+    "onCommand:matrixDebugViewer.inspectVariable",
+    "onCommand:matrixDebugViewer.inspectSelection"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "matrixDebugViewer.inspectVariable",
+        "title": "Matrix Visualizer"
+      },
+      {
+        "command": "matrixDebugViewer.inspectSelection",
+        "title": "Matrix Visualizer: Visualize Selection"
+      }
+    ],
+    "menus": {
+      "debug/variables/context": [
+        {
+          "command": "matrixDebugViewer.inspectVariable",
+          "when": "debugType == 'debugpy' || debugType == 'python'",
+          "group": "z_matrix@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "matrixDebugViewer.inspectSelection",
+          "when": "inDebugMode && editorHasSelection",
+          "group": "debug@10"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "matrixDebugViewer.inspectSelection",
+        "key": "ctrl+shift+m",
+        "when": "inDebugMode && editorTextFocus"
+      }
+    ]
+  }
+}
